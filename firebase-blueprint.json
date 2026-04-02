@@ -1,0 +1,60 @@
+{
+  "entities": {
+    "User": {
+      "title": "User Profile",
+      "description": "Stores user information and their saved job IDs.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Firebase Auth UID" },
+        "displayName": { "type": "string", "description": "User's display name" },
+        "email": { "type": "string", "description": "User's email address" },
+        "phone": { "type": "string", "description": "User's phone number" },
+        "role": { "type": "string", "enum": ["client", "contractor", "worker"], "description": "User's role in the app" },
+        "savedJobIds": { "type": "array", "items": { "type": "string" }, "description": "List of job IDs saved by the user" },
+        "portfolio": { "type": "array", "items": { "type": "string" }, "description": "List of portfolio image URLs or project descriptions" },
+        "availability": { "type": "string", "enum": ["available", "busy", "away"], "description": "Worker's current availability status" }
+      },
+      "required": ["uid", "email"]
+    },
+    "Job": {
+      "title": "Job Posting",
+      "description": "Represents a job advertisement.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Unique identifier for the job" },
+        "userId": { "type": "string", "description": "UID of the user who posted the job" },
+        "category": { "type": "string", "enum": ["client", "contractor", "worker"], "description": "Category of the job poster" },
+        "title": { "type": "string", "description": "Job title" },
+        "location": { "type": "string", "description": "Job location (Wilaya)" },
+        "phone": { "type": "string", "description": "Contact phone number" },
+        "description": { "type": "string", "description": "Detailed job description" },
+        "salary": { "type": "string", "description": "Salary amount" },
+        "payCycle": { "type": "string", "enum": ["daily", "weekly", "monthly"], "description": "Payment frequency" },
+        "tags": { "type": "array", "items": { "type": "string" }, "description": "Job tags/keywords" },
+        "createdAt": { "type": "string", "description": "Human-readable creation time" },
+        "timestamp": { "type": "number", "description": "Unix timestamp of creation" },
+        "perks": {
+          "type": "object",
+          "properties": {
+            "lodging": { "type": "boolean" },
+            "food": { "type": "boolean" },
+            "transport": { "type": "boolean" },
+            "restDays": { "type": "boolean" },
+            "insurance": { "type": "boolean" }
+          }
+        }
+      },
+      "required": ["id", "category", "title", "location", "phone", "description", "timestamp"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "User",
+      "description": "User profile documents"
+    },
+    "/jobs/{jobId}": {
+      "schema": "Job",
+      "description": "Job posting documents"
+    }
+  }
+}

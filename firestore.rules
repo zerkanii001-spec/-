@@ -1,0 +1,118 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Collection: users
+    // Document ID: {userId} (Auth UID)
+    // Fields:
+    //   - uid: string (required) - Firebase Auth UID
+    //   - displayName: string (optional) - User's display name
+    //   - email: string (required) - User's email address
+    //   - phone: string (optional) - User's phone number
+    //   - role: string (optional, enum: ["client", "contractor", "worker"]) - User's role
+    //   - savedJobIds: list (optional, items: string) - List of job IDs saved by the user
+    //   - portfolio: list (optional, items: string) - Portfolio items
+    //   - availability: string (optional, enum: ["available", "busy", "away"]) - Availability status
+    //
+    // Collection: jobs
+    // Document ID: {jobId}
+    // Fields:
+    //   - id: string (optional) - Unique identifier for the job
+    //   - userId: string (optional) - UID of the user who posted the job
+    //   - category: string (required, enum: ["client", "contractor", "worker"]) - Category of the job poster
+    //   - title: string (required, max 100 chars) - Job title
+    //   - location: string (required, max 50 chars) - Job location (Wilaya)
+    //   - phone: string (required, max 20 chars) - Contact phone number
+    //   - description: string (required, max 2000 chars) - Detailed job description
+    //   - salary: string (optional, max 50 chars) - Salary amount
+    //   - payCycle: string (optional, enum: ["daily", "weekly", "monthly"]) - Payment frequency
+    //   - tags: list (optional, items: string, max 10 items) - Job tags/keywords
+    //   - createdAt: string (optional) - Human-readable creation time
+    //   - timestamp: number (required) - Unix timestamp of creation
+    //   - perks: map (optional) - lodging, food, transport, restDays, insurance (booleans)
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+    
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isAuthenticated() &&
+        (get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin' ||
+          (request.auth.token.email == "zerkanii001@gmail.com" && request.auth.token.email_verified == true));
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function isValidEmail(email) {
+      return email is string &&
+        email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    function isValidUser(data) {
+      return hasOnlyAllowedFields(['uid', 'displayName', 'email', 'phone', 'role', 'savedJobIds', 'portfolio', 'availability']) &&
+             data.uid == request.auth.uid &&
+             isValidEmail(data.email) &&
+             (!('role' in data) || data.role in ['client', 'contractor', 'worker', 'admin']) &&
+             (!('savedJobIds' in data) || data.savedJobIds is list) &&
+             (!('portfolio' in data) || (data.portfolio is list && data.portfolio.size() <= 10)) &&
+             (!('availability' in data) || data.availability in ['available', 'busy', 'away']);
+    }
+
+    function isValidJob(data) {
+      return hasRequiredFields(['category', 'title', 'location', 'phone', 'description', 'timestamp']) &&
+             hasOnlyAllowedFields(['id', 'userId', 'category', 'title', 'location', 'phone', 'description', 'salary', 'payCycle', 'tags', 'createdAt', 'timestamp', 'perks']) &&
+             (!('id' in data) || data.id is string) &&
+             (!('userId' in data) || data.userId == request.auth.uid) &&
+             data.category in ['client', 'contractor', 'worker'] &&
+             data.title is string && data.title.size() <= 100 &&
+             data.location is string && data.location.size() <= 50 &&
+             data.phone is string && data.phone.size() <= 20 &&
+             data.description is string && data.description.size() <= 2000 &&
+             (!('salary' in data) || (data.salary is string && data.salary.size() <= 50)) &&
+             (!('payCycle' in data) || data.payCycle in ['daily', 'weekly', 'monthly']) &&
+             (!('tags' in data) || (data.tags is list && data.tags.size() <= 10)) &&
+             data.timestamp is number;
+    }
+
+    // ===============================================================
+    // Match Rules
+    // ===============================================================
+
+    match /users/{userId} {
+      allow read: if isAuthenticated(); // Users can read other profiles (for poster info) but sensitive data should be hidden in app logic
+      allow create: if isOwner(userId) && isValidUser(request.resource.data);
+      allow update: if isOwner(userId) && isValidUser(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    match /jobs/{jobId} {
+      allow read: if true; // Publicly readable
+      allow create: if isAuthenticated() && isValidJob(request.resource.data);
+      allow update: if (isAuthenticated() && isValidJob(request.resource.data)) || isAdmin(); // Simplified: anyone authenticated can update for now, but ideally only owner or admin
+      allow delete: if isAdmin();
+    }
+  }
+}

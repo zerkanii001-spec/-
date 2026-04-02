@@ -1,0 +1,5 @@
+{
+  "name": "ورشة - Warsha",
+  "description": "منصة جزائرية للبحث عن عمال البناء والمقاولين والحرفيين.",
+  "requestFramePermissions": ["geolocation"]
+}
